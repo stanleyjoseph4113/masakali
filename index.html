@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Masakali</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+
+  <!-- ─── AUTH SCREEN ──────────────────────────────────────────────────── -->
+  <div id="auth-screen">
+    <div class="auth-card glass">
+      <p class="auth-title">PROJECT</p>
+      <p class="auth-subtitle">Masakali</p>
+
+      <div class="pin-dots" id="pin-dots">
+        <div class="pin-dot" id="d1"></div>
+        <div class="pin-dot" id="d2"></div>
+        <div class="pin-dot" id="d3"></div>
+        <div class="pin-dot" id="d4"></div>
+      </div>
+
+      <form id="pin-form">
+        <input
+          id="pin-input"
+          type="password"
+          inputmode="numeric"
+          maxlength="4"
+          placeholder="····"
+          autocomplete="off"
+          required
+        />
+        <button type="submit" class="pin-submit">Unlock →</button>
+      </form>
+
+      <span id="pin-error"></span>
+    </div>
+  </div>
+
+  <!-- ─── APP SCREEN ────────────────────────────────────────────────────── -->
+  <div id="app-screen" class="hidden">
+
+    <header class="app-header">
+      <span class="app-brand">THAT FEELING WHEN YOU TICK THE CHECKBOX!</span>
+      <div class="toggle-bar">
+        <button class="toggle-btn" data-profile="515">515</button>
+        <button class="toggle-btn active" data-profile="534">534</button>
+      </div>
+    </header>
+
+    <div id="stats-box"></div>
+
+    <section class="task-section">
+      <div class="task-section-header">
+        <span class="task-section-title">Today's Tasks</span>
+        <button id="add-task-btn">
+          <span class="plus">＋</span> Add task
+        </button>
+      </div>
+      <div id="task-list"></div>
+    </section>
+
+  </div>
+
+  <!-- ─── TASK MODAL (create + edit) ──────────────────────────────────── -->
+  <div id="task-modal" class="hidden">
+    <div class="modal-card glass">
+
+      <div class="modal-header">
+        <h2 class="modal-title" id="modal-title">New Task</h2>
+        <button id="modal-close">✕</button>
+      </div>
+
+      <form id="task-form">
+
+        <div class="form-group">
+          <label class="form-label" for="task-name">Name *</label>
+          <input id="task-name" class="form-input" type="text" placeholder="e.g. Hit the gym" required />
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="task-desc">Short description</label>
+          <textarea id="task-desc" class="form-textarea" placeholder="Optional details…"></textarea>
+        </div>
+
+        <div class="form-group">
+          <div class="form-row">
+            <label class="toggle-check">
+              <input type="checkbox" id="time-independent" />
+              <span class="toggle-slider"></span>
+            </label>
+            <label class="toggle-label" for="time-independent">Time Independent</label>
+          </div>
+        </div>
+
+        <div class="form-group" id="time-field">
+          <label class="form-label" for="task-time">Time of day</label>
+          <input id="task-time" class="form-input" type="time" />
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="task-until">Until (optional)</label>
+          <input id="task-until" class="form-input" type="date" />
+        </div>
+
+        <button type="submit" class="btn-submit" id="modal-submit">Add Task</button>
+
+      </form>
+    </div>
+  </div>
+
+  <!-- ─── PIN DOTS ─────────────────────────────────────────────────────── -->
+  <script>
+    const pinInput = document.getElementById('pin-input');
+    const dots = ['d1','d2','d3','d4'].map(id => document.getElementById(id));
+    pinInput.addEventListener('input', () => {
+      const len = pinInput.value.length;
+      dots.forEach((d, i) => d.classList.toggle('filled', i < len));
+    });
+  </script>
+
+  <script type="module" src="js/app.js"></script>
+
+</body>
+</html>
