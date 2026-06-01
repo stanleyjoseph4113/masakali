@@ -4,19 +4,22 @@ import { State, emit, on } from "./state.js";
 import {
   getTasksByProfile,
   getCompletionPercent,
+  getGymStreak,
   addTask,
+  updateTask,
+  seedDefaultTasks,
 } from "./firebase.js";
 import { renderTasks, renderStats, renderToggle } from "./ui.js";
 
-// ─── STATIC PIN ───────────────────────────────────────────────────────────────
-const VALID_PINS = { 1534: true }; // extend as needed
+// ─── PIN ──────────────────────────────────────────────────────────────────────
+const VALID_PINS = { "1534": true };
 
 // ─── AUTH ─────────────────────────────────────────────────────────────────────
 function initAuth() {
-  const screen = document.getElementById("auth-screen");
-  const app = document.getElementById("app-screen");
+  const screen   = document.getElementById("auth-screen");
+  const appEl    = document.getElementById("app-screen");
   const pinInput = document.getElementById("pin-input");
-  const pinForm = document.getElementById("pin-form");
+  const pinForm  = document.getElementById("pin-form");
   const pinError = document.getElementById("pin-error");
 
   pinForm.addEventListener("submit", (e) => {
@@ -25,7 +28,7 @@ function initAuth() {
     if (VALID_PINS[val]) {
       sessionStorage.setItem("masakali_auth", "1");
       screen.classList.add("hidden");
-      app.classList.remove("hidden");
+      appEl.classList.remove("hidden");
       loadProfile(State.currentProfile);
     } else {
       pinError.textContent = "Wrong PIN. Try again.";
@@ -36,33 +39,34 @@ function initAuth() {
     }
   });
 
-  // Show dots for PIN
-  pinInput.addEventListener("input", () => {
-    pinError.textContent = "";
-  });
+  pinInput.addEventListener("input", () => { pinError.textContent = ""; });
 }
 
-// ─── PROFILE LOADING ─────────────────────────────────────────────────────────
+// ─── PROFILE LOADING ──────────────────────────────────────────────────────────
 async function loadProfile(profile) {
   State.currentProfile = profile;
+  document.body.dataset.profile = profile;
   renderToggle(profile);
   renderStats(profile);
 
-  const loadingEl = document.getElementById("task-list");
-  loadingEl.innerHTML = `<div class="loading-pulse"><span></span><span></span><span></span></div>`;
+  const listEl = document.getElementById("task-list");
+  listEl.innerHTML = `<div class="loading-pulse"><span></span><span></span><span></span></div>`;
 
   try {
-    State.tasks[profile] = await getTasksByProfile(profile);
+    if (profile === "515") await seedDefaultTasks();
 
-    if (profile === "534") {
-      State.stats["534"].completionPercent = await getCompletionPercent("534");
+    State.tasks[profile] = await getTasksByProfile(profile);
+    State.stats[profile].completionPercent = await getCompletionPercent(profile);
+
+    if (profile === "515") {
+      State.stats["515"].gymStreak = await getGymStreak();
     }
 
     renderStats(profile);
-    renderTasks(profile);
+    await renderTasks(profile);
   } catch (err) {
     console.error("Failed to load tasks:", err);
-    loadingEl.innerHTML = `<div class="empty-state"><p>⚠ Could not connect to Firebase. Check your config.</p></div>`;
+    listEl.innerHTML = `<div class="empty-state"><p>⚠ Could not connect to Firebase. Check your config.</p></div>`;
   }
 }
 
@@ -76,80 +80,116 @@ function initToggle() {
   });
 }
 
-// ─── ADD TASK MODAL ───────────────────────────────────────────────────────────
+// ─── MODAL HELPERS ────────────────────────────────────────────────────────────
+function getFormValues() {
+  const name        = document.getElementById("task-name").value.trim();
+  const description = document.getElementById("task-desc").value.trim();
+  const isTimeIndep = document.getElementById("time-independent").checked;
+  const timeOfDay   = isTimeIndep ? null : (document.getElementById("task-time").value || null);
+  const until       = document.getElementById("task-until").value || null;
+  return { name, description, timeOfDay, until };
+}
+
+function fillForm(task) {
+  document.getElementById("task-name").value  = task.name || "";
+  document.getElementById("task-desc").value  = task.description || "";
+  document.getElementById("task-until").value = task.until || "";
+  const isTimeIndep = !task.timeOfDay;
+  document.getElementById("time-independent").checked = isTimeIndep;
+  document.getElementById("time-field").style.display = isTimeIndep ? "none" : "flex";
+  document.getElementById("task-time").value = task.timeOfDay || "";
+}
+
+function resetForm() {
+  document.getElementById("task-form").reset();
+  document.getElementById("time-field").style.display = "flex";
+  State.editingTaskId = null;
+}
+
+function openModal(title = "New Task") {
+  document.getElementById("modal-title").textContent = title;
+  document.getElementById("modal-submit").textContent = title === "Edit Task" ? "Save Changes" : "Add Task";
+  document.getElementById("task-modal").classList.remove("hidden");
+  document.getElementById("task-modal").classList.add("visible");
+  document.getElementById("task-name").focus();
+}
+
+function closeModal() {
+  document.getElementById("task-modal").classList.remove("visible");
+  document.getElementById("task-modal").classList.add("hidden");
+  resetForm();
+}
+
+// ─── MODAL INIT ───────────────────────────────────────────────────────────────
 function initModal() {
-  const openBtn = document.getElementById("add-task-btn");
-  const modal = document.getElementById("task-modal");
-  const closeBtn = document.getElementById("modal-close");
-  const form = document.getElementById("task-form");
-  const wholeDay = document.getElementById("whole-day");
+  const openBtn   = document.getElementById("add-task-btn");
+  const modal     = document.getElementById("task-modal");
+  const closeBtn  = document.getElementById("modal-close");
+  const form      = document.getElementById("task-form");
+  const timeIndep = document.getElementById("time-independent");
   const timeField = document.getElementById("time-field");
 
   openBtn.addEventListener("click", () => {
-    modal.classList.remove("hidden");
-    modal.classList.add("visible");
-    document.getElementById("task-name").focus();
+    State.editingTaskId = null;
+    resetForm();
+    openModal("New Task");
   });
-
-  const closeModal = () => {
-    modal.classList.remove("visible");
-    modal.classList.add("hidden");
-    form.reset();
-    timeField.style.display = "flex";
-  };
 
   closeBtn.addEventListener("click", closeModal);
-  modal.addEventListener("click", (e) => {
-    if (e.target === modal) closeModal();
+  modal.addEventListener("click", (e) => { if (e.target === modal) closeModal(); });
+
+  timeIndep.addEventListener("change", () => {
+    timeField.style.display = timeIndep.checked ? "none" : "flex";
   });
 
-  wholeDay.addEventListener("change", () => {
-    timeField.style.display = wholeDay.checked ? "none" : "flex";
+  on("open-edit-modal", (taskId) => {
+    const task = State.tasks[State.currentProfile].find((t) => t.id === taskId);
+    if (!task) return;
+    State.editingTaskId = taskId;
+    fillForm(task);
+    openModal("Edit Task");
   });
 
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     const submitBtn = form.querySelector('button[type="submit"]');
-    submitBtn.textContent = "Saving…";
     submitBtn.disabled = true;
+    submitBtn.textContent = "Saving…";
 
-    const name = document.getElementById("task-name").value.trim();
-    const description = document.getElementById("task-desc").value.trim();
-    const isWholeDay = wholeDay.checked;
-    const timeOfDay = isWholeDay
-      ? null
-      : document.getElementById("task-time").value || null;
-
-    const newTask = {
-      name,
-      description,
-      timeOfDay,
-      profile: State.currentProfile,
-      done: false,
-    };
+    const { name, description, timeOfDay, until } = getFormValues();
+    const profile = State.currentProfile;
 
     try {
-      const docRef = await addTask(newTask);
-      State.tasks[State.currentProfile].push({ id: docRef.id, ...newTask });
-      renderTasks(State.currentProfile);
-      emit("tasks-changed", State.currentProfile);
+      if (State.editingTaskId) {
+        await updateTask(State.editingTaskId, { name, description, timeOfDay, until });
+        const idx = State.tasks[profile].findIndex((t) => t.id === State.editingTaskId);
+        if (idx !== -1) {
+          State.tasks[profile][idx] = { ...State.tasks[profile][idx], name, description, timeOfDay, until };
+        }
+      } else {
+        const docRef = await addTask({ name, description, timeOfDay, until, profile });
+        State.tasks[profile].push({ id: docRef.id, name, description, timeOfDay, until, done: false, profile });
+      }
+
+      await renderTasks(profile);
+      emit("tasks-changed", profile);
       closeModal();
     } catch (err) {
       console.error(err);
       submitBtn.textContent = "Error — retry";
     } finally {
       submitBtn.disabled = false;
-      submitBtn.textContent = "Add Task";
     }
   });
 }
 
-// ─── EVENT BUS LISTENERS ─────────────────────────────────────────────────────
+// ─── EVENT BUS ────────────────────────────────────────────────────────────────
 on("tasks-changed", async (profile) => {
-  if (profile === "534") {
-    State.stats["534"].completionPercent = await getCompletionPercent("534");
-    renderStats("534");
+  State.stats[profile].completionPercent = await getCompletionPercent(profile);
+  if (profile === "515") {
+    State.stats["515"].gymStreak = await getGymStreak();
   }
+  renderStats(profile);
 });
 
 // ─── BOOT ─────────────────────────────────────────────────────────────────────
@@ -158,7 +198,6 @@ document.addEventListener("DOMContentLoaded", () => {
   initToggle();
   initModal();
 
-  // Restore session — if already authenticated, skip login screen
   if (sessionStorage.getItem("masakali_auth") === "1") {
     document.getElementById("auth-screen").classList.add("hidden");
     document.getElementById("app-screen").classList.remove("hidden");
