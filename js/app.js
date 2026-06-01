@@ -4,10 +4,7 @@ import { State, emit, on } from "./state.js";
 import {
   getTasksByProfile,
   getCompletionPercent,
-  getGymStreak,
   addTask,
-  updateTask,
-  seedDefaultTasks,
 } from "./firebase.js";
 import { renderTasks, renderStats, renderToggle } from "./ui.js";
 
@@ -26,6 +23,7 @@ function initAuth() {
     e.preventDefault();
     const val = pinInput.value.trim();
     if (VALID_PINS[val]) {
+      sessionStorage.setItem("masakali_auth", "1");
       screen.classList.add("hidden");
       app.classList.remove("hidden");
       loadProfile(State.currentProfile);
@@ -47,7 +45,6 @@ function initAuth() {
 // ─── PROFILE LOADING ─────────────────────────────────────────────────────────
 async function loadProfile(profile) {
   State.currentProfile = profile;
-  document.body.dataset.profile = profile;
   renderToggle(profile);
   renderStats(profile);
 
@@ -55,18 +52,14 @@ async function loadProfile(profile) {
   loadingEl.innerHTML = `<div class="loading-pulse"><span></span><span></span><span></span></div>`;
 
   try {
-    // Ensure gym task exists before loading 515
-    if (profile === "515") await seedDefaultTasks();
-
     State.tasks[profile] = await getTasksByProfile(profile);
-    State.stats[profile].completionPercent = await getCompletionPercent(profile);
 
-    if (profile === "515") {
-      State.stats["515"].gymStreak = await getGymStreak();
+    if (profile === "534") {
+      State.stats["534"].completionPercent = await getCompletionPercent("534");
     }
 
     renderStats(profile);
-    await renderTasks(profile);
+    renderTasks(profile);
   } catch (err) {
     console.error("Failed to load tasks:", err);
     loadingEl.innerHTML = `<div class="empty-state"><p>⚠ Could not connect to Firebase. Check your config.</p></div>`;
@@ -153,11 +146,10 @@ function initModal() {
 
 // ─── EVENT BUS LISTENERS ─────────────────────────────────────────────────────
 on("tasks-changed", async (profile) => {
-  State.stats[profile].completionPercent = await getCompletionPercent(profile);
-  if (profile === "515") {
-    State.stats["515"].gymStreak = await getGymStreak();
+  if (profile === "534") {
+    State.stats["534"].completionPercent = await getCompletionPercent("534");
+    renderStats("534");
   }
-  renderStats(profile);
 });
 
 // ─── BOOT ─────────────────────────────────────────────────────────────────────
@@ -165,4 +157,11 @@ document.addEventListener("DOMContentLoaded", () => {
   initAuth();
   initToggle();
   initModal();
+
+  // Restore session — if already authenticated, skip login screen
+  if (sessionStorage.getItem("masakali_auth") === "1") {
+    document.getElementById("auth-screen").classList.add("hidden");
+    document.getElementById("app-screen").classList.remove("hidden");
+    loadProfile(State.currentProfile);
+  }
 });
